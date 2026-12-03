@@ -14,5 +14,5 @@ hooks = [
 repo = "https://github.com/hukkin/mdformat"
 rev = "1.0.0"
 hooks = [
-    { id = "mdformat", args = ["--wrap", "80"], additional_dependencies = ["mdformat-gfm", "mdformat-gfm-alerts"] },
+    { id = "mdformat", args = ["--wrap", "80"], additional_dependencies = ["mdformat-gfm", "mdformat-gfm-alerts", "mdformat-frontmatter"] },
 ]
