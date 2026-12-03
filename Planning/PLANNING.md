@@ -40,7 +40,7 @@ VHSFS is designed to survive **both**:
 - **Filesystem & SquashFS**: `libfuse3` + `libsquashfs` (`squashfs-tools-ng`,
   providing both SquashFS image generation and an in-memory `sqfs_file_t`
   random-access reader vtable without requiring root or loopback mounts)
-- **Error Correction & Integrity**: Reed-Solomon over $\\text{GF}(2^8)$
+- **Error Correction & Integrity**: Reed-Solomon over $`\text{GF}(2^8)`$
   (`libfec` or self-contained `RS(255, k)` codec) + IEEE CRC32 (`zlib` /
   hardware-accelerated CRC)
 - **Licence**: GNU GPLv3
@@ -80,39 +80,50 @@ ______________________________________________________________________
 
 ### 3.1 Macroblock-Aligned Solid Cells & Exact Margin Padding
 
-Lossy video codecs operate on $8 \\times 8$ and $16 \\times 16$ pixel
+Lossy video codecs operate on $`8 \times 8`$ and $`16 \times 16`$ pixel
 transform/macroblock boundaries. Storing data in pixel-aligned square regions of
-size $B \\times B$ (default $B = 16$) minimises inter-symbol interference and
+size $`B \times B`$ (default $B = 16$) minimises inter-symbol interference and
 compression artefacts.
 
-- **Exact Integer Grid Calculation**: Given frame dimensions $W \\times H$ and
-  cell size $B$: $$G_w = \\lfloor W / B \\rfloor, \\quad G_h = \\lfloor H / B
-  \\rfloor$$
-- **Crisp Solid-Cell Rendering (No Interpolation Blur)**: Each logical cell $(c,
-  r)$ for $c \\in [0, G_w - 1], r \\in [0, G_h - 1]$ occupies exact pixel
-  coordinates $\[cB, (c+1)B) \\times \[rB, (r+1)B)$ and is filled with a single
-  uniform $(R, G, B)$ colour (equivalent to nearest-neighbour point upscaling
+- **Exact Integer Grid Calculation**: Given frame dimensions $`W \times H`$ and
+  cell size $B$:
+
+  ```math
+  G_w = \lfloor W / B \rfloor, \quad G_h = \lfloor H / B \rfloor
+  ```
+
+- **Crisp Solid-Cell Rendering (No Interpolation Blur)**: Each logical cell
+  $`(c, r)`$ for $`c \in [0, G_w - 1], r \in [0, G_h - 1]`$ occupies exact pixel
+  coordinates $`[cB, (c+1)B) \times [rB, (r+1)B)`$ and is filled with a single
+  uniform $`(R, G, B)`$ colour (equivalent to nearest-neighbour point upscaling
   with zero bilinear or bicubic filtering across cell boundaries).
+
 - **Margin Padding Without Stretching**: When $W$ or $H$ is not an exact
-  multiple of $B$—for instance, at $1920 \\times 1080$ with $B = 16$, where
-  $1920 / 16 = 120$ but $1080 / 16 = 67.5$ ($67 \\times 16 = 1072$)—stretching a
-  $120 \\times 67$ grid to $1080$ pixels would misalign every row from codec
-  macroblock boundaries. Instead, VHSFS renders the $G_w \\times G_h$ grid at
+  multiple of $B$—for instance, at $`1920 \times 1080`$ with $B = 16$, where
+  $1920 / 16 = 120$ but $1080 / 16 = 67.5$ ($`67 \times 16 = 1072`$)—stretching
+  a $`120 \times 67`$ grid to $1080$ pixels would misalign every row from codec
+  macroblock boundaries. Instead, VHSFS renders the $`G_w \times G_h`$ grid at
   exact $1:1$ pixel scale starting at `(0, 0)` and fills any remaining right
-  margin ($W - G_w B$) and bottom margin ($H - G_h B$, e.g. an 8-pixel bottom
-  strip at 1080p) with solid black `(0, 0, 0)`.
-  - Note: $1280 \\times 720$ ($80 \\times 45$) and $3840 \\times 2160$ ($240
-    \\times 135$) divide evenly by $B = 16$ with zero margin.
+  margin ($`W - G_w B`$) and bottom margin ($`H - G_h B`$, e.g. an 8-pixel
+  bottom strip at 1080p) with solid black `(0, 0, 0)`.
+
+  - Note: $`1280 \times 720`$ ($`80 \times 45`$) and $`3840 \times 2160`$
+    ($`240 \times 135`$) divide evenly by $B = 16$ with zero margin.
+
 - **Resolution-Agnostic Decode Coordinates**: Because the Bootstrap Frame
   records the original `encode_width`, `encode_height`, and `cell_size`, if a
-  video host downscales an uploaded video (e.g. $1920 \\times 1080 \\rightarrow
-  1280 \\times 720$), the decoder computes the active grid region fraction $(G_w
-  B / W\_{\\text{enc}}, G_h B / H\_{\\text{enc}})$ and maps each logical cell
-  $(c, r)$ proportionally onto the decoded frame dimensions: $$x_0 = \\frac{c
-  \\cdot B \\cdot W\_{\\text{dec}}}{W\_{\\text{enc}}}, \\quad x_1 = \\frac{(c +
-  1\) \\cdot B \\cdot W\_{\\text{dec}}}{W\_{\\text{enc}}}, \\quad y_0 = \\frac{r
-  \\cdot B \\cdot H\_{\\text{dec}}}{H\_{\\text{enc}}}, \\quad y_1 = \\frac{(r +
-  1\) \\cdot B \\cdot H\_{\\text{dec}}}{H\_{\\text{enc}}}$$
+  video host downscales an uploaded video (e.g.
+  $`1920 \times 1080 \rightarrow 1280 \times 720`$), the decoder computes the
+  active grid region fraction
+  $`(G_w B / W_{\text{enc}}, G_h B / H_{\text{enc}})`$ and maps each logical
+  cell $`(c, r)`$ proportionally onto the decoded frame dimensions:
+
+  ```math
+  x_0 = \frac{c \cdot B \cdot W_{\text{dec}}}{W_{\text{enc}}}, \quad
+  x_1 = \frac{(c + 1) \cdot B \cdot W_{\text{dec}}}{W_{\text{enc}}}, \quad
+  y_0 = \frac{r \cdot B \cdot H_{\text{dec}}}{H_{\text{enc}}}, \quad
+  y_1 = \frac{(r + 1) \cdot B \cdot H_{\text{dec}}}{H_{\text{enc}}}
+  ```
 
 ### 3.2 Guard-Band (Inner-Core) Subsampling on Decode
 
@@ -120,12 +131,13 @@ Codec in-loop deblocking filters, `YUV 4:2:0` chroma bleeding, and DCT ringing
 corrupt the outer 2–4 pixels along cell edges, making single-pixel
 nearest-neighbour point sampling fragile under heavy compression.
 
-On decode, for each cell spanning $\[x_0, x_1) \\times \[y_0, y_1)$, the
+On decode, for each cell spanning $`[x_0, x_1) \times [y_0, y_1)`$, the
 demodulator discards a 25% outer guard band on all four sides and computes the
-arithmetic mean $(R, G, B)$ across only the **central 50% $\\times$ 50% core**
-(e.g. the inner $8 \\times 8$ pixels `[x0 + 4 .. x0 + 11] x [y0 + 4 .. y0 + 11]`
-of a $16 \\times 16$ cell, falling back to at least the centre $2 \\times 2$
-pixels on heavily downscaled streams).
+arithmetic mean $(R, G, B)$ across only the **central 50% $`\times`$ 50% core**
+(e.g. the inner $`8 \times 8`$ pixels
+`[x0 + 4 .. x0 + 11] x [y0 + 4 .. y0 + 11]` of a $`16 \times 16`$ cell, falling
+back to at least the centre $`2 \times 2`$ pixels on heavily downscaled
+streams).
 
 ### 3.3 Per-Frame Dynamic Colour Calibration & Slicing
 
@@ -136,81 +148,82 @@ contrast curves.
 Every data frame reserves its **first 8 cells** (`row 0, cols 0..7`) as a fixed
 **Calibration Reference Strip**:
 
-- $C_0 = (0, 0, 0)$ — Pure Black
-- $C_1 = (255, 255, 255)$ — Pure White
-- $C_2 = (255, 0, 0)$ — Pure Red
-- $C_3 = (0, 255, 0)$ — Pure Green
-- $C_4 = (0, 0, 255)$ — Pure Blue
-- $C_5 = (85, 85, 85)$ — $1/3$ Grey
-- $C_6 = (170, 170, 170)$ — $2/3$ Grey
-- $C_7 = (128, 128, 128)$ — Mid Grey
+- $`C_0 = (0, 0, 0)`$ — Pure Black
+- $`C_1 = (255, 255, 255)`$ — Pure White
+- $`C_2 = (255, 0, 0)`$ — Pure Red
+- $`C_3 = (0, 255, 0)`$ — Pure Green
+- $`C_4 = (0, 0, 255)`$ — Pure Blue
+- $`C_5 = (85, 85, 85)`$ — $1/3$ Grey
+- $`C_6 = (170, 170, 170)`$ — $2/3$ Grey
+- $`C_7 = (128, 128, 128)`$ — Mid Grey
 
-Before demodulating data cells, the decoder samples $C_0 \\dots C_7$:
+Before demodulating data cells, the decoder samples $`C_0 \dots C_7`$:
 
-- **Luma Profiles (`BW1`, `GREY2`)**: Convert RGB to `BT.709` Luma $Y = 0.2126 R
-  \+ 0.7152 G + 0.0722 B$.
-  - `BW1` decision threshold: $T = \\frac{1}{2}(Y(C_0) + Y(C_1))$.
-  - `GREY2` 4-level centroids: $\\mu_0 = Y(C_0), \\mu_1 = Y(C_5), \\mu_2 =
-    Y(C_6), \\mu_3 = Y(C_1)$, with decision thresholds halfway between adjacent
-    centroids $T_k = \\frac{1}{2}(\\mu_k + \\mu\_{k+1})$ for $k \\in {0, 1, 2}$,
-    automatically compensating for non-linear gamma transfer curves.
+- **Luma Profiles (`BW1`, `GREY2`)**: Convert RGB to `BT.709` Luma
+  $`Y = 0.2126 R + 0.7152 G + 0.0722 B`$.
+  - `BW1` decision threshold: $`T = \frac{1}{2}(Y(C_0) + Y(C_1))`$.
+  - `GREY2` 4-level centroids: $`\mu_0 = Y(C_0)`$, $`\mu_1 = Y(C_5)`$,
+    $`\mu_2 = Y(C_6)`$, $`\mu_3 = Y(C_1)`$, with decision thresholds halfway
+    between adjacent centroids $`T_k = \frac{1}{2}(\mu_k + \mu_{k+1})`$ for
+    $`k \in \{0, 1, 2\}`$, automatically compensating for non-linear gamma
+    transfer curves.
 - **RGB Profiles (`RGB111`, `RGB222`, `RGB332`)**:
-  - For each channel $ch \\in {R, G, B}$, measure the black floor $L\_{ch} =
-    C_0[ch]$ and saturated ceiling $H\_{ch} = \\frac{1}{2}(C_1[ch] +
-    C\_{\\text{primary}(ch)}[ch])$.
+  - For each channel $`ch \in \{R, G, B\}`$, measure the black floor
+    $`L_{ch} = C_0[ch]`$ and saturated ceiling
+    $`H_{ch} = \frac{1}{2}(C_1[ch] + C_{\text{primary}(ch)}[ch])`$.
   - For `RGB111` (binary per channel), slice each channel at
-    $\\frac{1}{2}(L\_{ch} + H\_{ch})$.
+    $`\frac{1}{2}(L_{ch} + H_{ch})`$.
   - For multi-level channels (`RGB222` 4-level and `RGB332` 8-level R/G, 4-level
-    B), normalise $v\_{ch}$ via piecewise-linear interpolation across the
-    measured grey/endpoint references $(C_0, C_5, C_6, C_1)$ onto $\\hat{v}_{ch}
-    \\in [0, 1]$, then quantise to $K \\in {4, 8}$ levels via $\\lfloor
-    \\hat{v}_{ch} \\cdot (K - 1) + 0.5 \\rfloor$.
+    B), normalise $`v_{ch}`$ via piecewise-linear interpolation across the
+    measured grey/endpoint references $`(C_0, C_5, C_6, C_1)`$ onto
+    $`\hat{v}_{ch} \in [0, 1]`$, then quantise to $`K \in \{4, 8\}`$ levels via
+    $`\lfloor \hat{v}_{ch} \cdot (K - 1) + 0.5 \rfloor`$.
 
 ### 3.4 Configurable Colour / Symbol Profiles & Bit Packing
 
 All profiles pack bits **MSB-first** (most significant bit first) in row-major
 cell order starting immediately after the 8 calibration cells (`row 0, col 8`).
 
-Let $N\_{\\text{cells}} = G_w \\cdot G_h - 8$ be the available data cells per
+Let $`N_{\text{cells}} = G_w \cdot G_h - 8`$ be the available data cells per
 frame:
 
 1. **`BW1` (ID `0` — 1 bit/cell, 8 cells = 1 byte)**:
-   - Cell $i \\in [0..7]$ encodes bit $(7 - i)$ of the byte: `0 -> (0, 0, 0)`,
+   - Cell $`i \in [0..7]`$ encodes bit $(7 - i)$ of the byte: `0 -> (0, 0, 0)`,
      `1 -> (255, 255, 255)`.
 1. **`GREY2` (ID `1` — 2 bits/cell, 4 cells = 1 byte)**:
-   - Cell $i \\in [0..3]$ encodes 2-bit dibit `(byte >> (6 - 2*i)) & 0x03`,
+   - Cell $`i \in [0..3]`$ encodes 2-bit dibit `(byte >> (6 - 2*i)) & 0x03`,
      mapped via `{0, 85, 170, 255}` equally onto $(R, G, B)$.
 1. **`RGB111` (ID `2` — 3 bits/cell, 8 cells = 3 bytes)**:
    - Every 3 consecutive bytes form a 24-bit big-endian integer
-     `(b0 << 16) | (b1 << 8) | b2`, split into eight 3-bit symbols $s_i =
-     (\\text{word24} \\gg (21 - 3i)) \\ & \\ \\text{0x07}$ for $i \\in [0..7]$.
+     `(b0 << 16) | (b1 << 8) | b2`, split into eight 3-bit symbols
+     $`s_i = (\text{word24} \gg (21 - 3i)) \ \& \ \text{0x07}`$ for
+     $`i \in [0..7]`$.
    - Symbol bits `[2, 1, 0]` map to `(R, G, B)` with `0 -> 0`, `1 -> 255`.
 1. **`RGB222` (ID `3` — 6 bits/cell, 4 cells = 3 bytes)**:
    - Every 3 consecutive bytes form a 24-bit big-endian integer split into four
-     6-bit symbols $s_i = (\\text{word24} \\gg (18 - 6i)) \\ & \\ \\text{0x3F}$
-     for $i \\in [0..3]$.
+     6-bit symbols $`s_i = (\text{word24} \gg (18 - 6i)) \ \& \ \text{0x3F}`$
+     for $`i \in [0..3]`$.
    - Bits `[5:4]` = `R`, `[3:2]` = `G`, `[1:0]` = `B`, each mapped via
      `{0, 85, 170, 255}`.
 1. **`RGB332` (ID `4` — 8 bits/cell, 1 cell = 1 byte)**:
    - Classic 8-bit `rgb8` truecolour byte per cell:
-     - Bits `[7:5]` (3 bits, $r \\in [0..7]$) $\\rightarrow$
+     - Bits `[7:5]` (3 bits, $`r \in [0..7]`$) $`\rightarrow`$
        `R = round(r * 255 / 7)` (`{0, 36, 73, 109, 146, 182, 219, 255}`)
-     - Bits `[4:2]` (3 bits, $g \\in [0..7]$) $\\rightarrow$
+     - Bits `[4:2]` (3 bits, $`g \in [0..7]`$) $`\rightarrow`$
        `G = round(g * 255 / 7)` (`{0, 36, 73, 109, 146, 182, 219, 255}`)
-     - Bits `[1:0]` (2 bits, $b \\in [0..3]$) $\\rightarrow$ `B = b * 85`
+     - Bits `[1:0]` (2 bits, $`b \in [0..3]`$) $`\rightarrow`$ `B = b * 85`
        (`{0, 85, 170, 255}`)
 
 For any resolution and cell size, raw byte capacity per frame is
-$C\_{\\text{raw}} = \\lfloor N\_{\\text{cells}} / G\_{\\text{cells}} \\rfloor
-\\times G\_{\\text{bytes}}$, where $(G\_{\\text{cells}}, G\_{\\text{bytes}})$ is
-`(8, 1)` for `BW1`, `(4, 1)` for `GREY2`, `(8, 3)` for `RGB111`, `(4, 3)` for
-`RGB222`, and `(1, 1)` for `RGB332`. Any leftover trailing cells ($\<
-G\_{\\text{cells}}$) at the end of the final row are rendered black `(0, 0, 0)`
-and ignored.
+$`C_{\text{raw}} = \lfloor N_{\text{cells}} / G_{\text{cells}} \rfloor \times G_{\text{bytes}}`$,
+where $`(G_{\text{cells}}, G_{\text{bytes}})`$ is `(8, 1)` for `BW1`, `(4, 1)`
+for `GREY2`, `(8, 3)` for `RGB111`, `(4, 3)` for `RGB222`, and `(1, 1)` for
+`RGB332`. Any leftover trailing cells ($`< G_{\text{cells}}`$) at the end of the
+final row are rendered black `(0, 0, 0)` and ignored.
 
-*(At $1920 \\times 1080, B = 16$, $N\_{\\text{cells}} = 120 \\times 67 - 8 =
-8,032$, which is divisible by 8—leaving zero unused cells across all five
-profiles.)*
+*(At $`1920 \times 1080`$, $B = 16$,
+$`N_{\text{cells}} = 120 \times 67 - 8 = 8,032`$, which is divisible by
+8—leaving zero unused cells across all five profiles.)*
 
 |  ID | Profile  | Bits / Cell | Channel Mapping                                | Raw Bytes / Frame (1080p, $B=16$) | Net Payload / Frame (`RS` $2t=32$) |     Net Throughput @ 1080p60 | Recommended Use Case                             |
 | --: | -------- | :---------: | ---------------------------------------------- | --------------------------------: | ---------------------------------: | ---------------------------: | ------------------------------------------------ |
@@ -220,9 +233,10 @@ profiles.)*
 | `3` | `RGB222` |      6      | 2-bit R, 2-bit G, 2-bit B (`{0,85,170,255}^3`) |                           6,024 B |                            5,236 B | ~306.8 KiB/s (~18.0 MiB/min) | High-bitrate hosts (Vimeo / 4K uploads)          |
 | `4` | `RGB332` |      8      | 3-bit R, 3-bit G, 2-bit B (`rgb8`)             |                           8,032 B |                            6,988 B | ~409.5 KiB/s (~24.0 MiB/min) | Local / self-hosted MP4 (`CRF <= 18`)            |
 
-*(At $3840 \\times 2160$ 4K60 with $B=16$, $N\_{\\text{cells}} = 240 \\times 135
-\- 8 = 32,392$ data cells, scaling net throughput by **~$4.06\\times$**: ~621
-KiB/s for `RGB111` and ~1.62 MiB/s for `RGB332`.)*
+*(At $`3840 \times 2160`$ 4K60 with $B=16$,
+$`N_{\text{cells}} = 240 \times 135 - 8 = 32,392`$ data cells, scaling net
+throughput by **~$`4.06\times`$**: ~621 KiB/s for `RGB111` and ~1.62 MiB/s for
+`RGB332`.)*
 
 ______________________________________________________________________
 
@@ -235,9 +249,9 @@ Because resolution, cell size, colour profile, and ECC level are configurable,
 without requiring matching CLI flags.
 
 - **Fixed Canonical Grid**: Bootstrap frames always divide the full video frame
-  $(W \\times H)$ into a **$32 \\times 18$ proportional grid** in 1-bit
-  **`BW1`** mode ($576$ cells total; at 1080p each cell is $60 \\times 60$
-  pixels, and even at 360p each cell is $20 \\times 20$ pixels):
+  $`(W \times H)`$ into a **$32 \\times 18$ proportional grid** in 1-bit
+  **`BW1`** mode ($576$ cells total; at 1080p each cell is $`60 \times 60`$
+  pixels, and even at 360p each cell is $`20 \times 20`$ pixels):
   - **Row 0 (32 cells — Top Sync & Calibration Bar, `0xE3 0xAA 0xAA 0xA7`
     MSB-first)**:
     - `cols 0..3`: `[1, 1, 1, 0]` (top-left registration marker)
@@ -246,7 +260,7 @@ without requiring matching CLI flags.
     - `cols 8..27`: `[1, 0, 1, 0, ...]` (20-cell alternating horizontal clock
       bar)
     - `cols 28..31`: `[0, 1, 1, 1]` (top-right registration marker)
-  - **Rows 1–16 ($16 \\times 32 = 512$ cells = 64 bytes)**: **32-byte
+  - **Rows 1–16 ($`16 \times 32 = 512`$ cells = 64 bytes)**: **32-byte
     `SuperblockHeader`** followed by **32 bytes of shortened Reed-Solomon
     `RS(64, 32)` parity** (corrects up to 16 arbitrary corrupted bytes = 25% of
     the entire block).
@@ -255,10 +269,10 @@ without requiring matching CLI flags.
     - Exact bitwise inverse of Row 0, confirming vertical framing and
       orientation. A candidate frame is recognised as a Bootstrap Frame when the
       combined 64-bit sync pattern of Row 0 + Row 17 matches within a Hamming
-      distance $\\le 6$.
+      distance $`\le 6`$.
 - **Redundancy Against Frame Drops**: The Bootstrap Frame is emitted
-  $R\_{\\text{boot}}$ times consecutively at the start of the video (default
-  $R\_{\\text{boot}} = 4$ frames) and optionally once at the end of the stream
+  $`R_{\text{boot}}`$ times consecutively at the start of the video (default
+  $`R_{\text{boot}} = 4`$ frames) and optionally once at the end of the stream
   (`flags & 0x01`) so first/last-frame transcoding glitches never render an
   archive unmountable.
 
@@ -274,7 +288,7 @@ without requiring matching CLI flags.
 |   `10` |    2 | `encode_height`     | Original encoded canvas height in pixels (e.g. `1080`)                            |
 |   `12` |    1 | `colour_profile`    | Modulation profile ID (`0`=`BW1` .. `4`=`RGB332`)                                 |
 |   `13` |    1 | `rs_parity_bytes`   | Reed-Solomon parity bytes $2t$ per codeword, even `0..128` (default `32`)         |
-|   `14` |    2 | `bootstrap_frames`  | Count of leading bootstrap frames $R\_{\\text{boot}}$ before Data Frame 0         |
+|   `14` |    2 | `bootstrap_frames`  | Count of leading bootstrap frames $`R_{\text{boot}}`$ before Data Frame 0         |
 |   `16` |    8 | `squashfs_size`     | Exact byte length of the embedded SquashFS image                                  |
 |   `24` |    4 | `total_data_frames` | Total count of data frames in the stream                                          |
 |   `28` |    4 | `header_crc32`      | IEEE CRC32 of bytes `0..27`                                                       |
@@ -283,27 +297,28 @@ without requiring matching CLI flags.
 
 1. **Reed-Solomon Field & Balanced Codeword Partitioning**:
 
-   - Galois field: $\\text{GF}(2^8)$ with primitive polynomial $p(x) = x^8 + x^4
-     \+ x^3 + x^2 + 1$ (`0x11d`), primitive element $\\alpha = 2$, first
-     consecutive root $\\text{FCR} = 1$.
-   - Given $C\_{\\text{raw}}$ raw bytes per frame and parity length $P = 2t =
-     \\text{rs_parity_bytes}$ (when $P > 0$):
-     - Codeword count: $M = \\lceil C\_{\\text{raw}} / 255 \\rceil$.
+   - Galois field: $`\text{GF}(2^8)`$ with primitive polynomial
+     $`p(x) = x^8 + x^4 + x^3 + x^2 + 1`$ (`0x11d`), primitive element
+     $`\alpha = 2`$, first consecutive root $`\text{FCR} = 1`$.
+   - Given $`C_{\text{raw}}`$ raw bytes per frame and parity length
+     $`P = 2t = \text{rs\_parity\_bytes}`$ (when $P > 0$):
+     - Codeword count: $`M = \lceil C_{\text{raw}} / 255 \rceil`$.
      - Rather than leaving a short final block with weaker relative error
-       tolerance, $C\_{\\text{raw}}$ is split **evenly** across all $M$
-       codewords: let $n\_{\\text{base}} = \\lfloor C\_{\\text{raw}} / M
-       \\rfloor$ and $r = C\_{\\text{raw}} \\bmod M$; blocks $0 \\dots r-1$ have
-       shortened length $n_i = n\_{\\text{base}} + 1$, and blocks $r \\dots M-1$
-       have length $n_i = n\_{\\text{base}}$.
-     - Each block $i$ encodes $k_i = n_i - P$ data bytes and $P$ parity bytes
+       tolerance, $`C_{\text{raw}}`$ is split **evenly** across all $M$
+       codewords: let $`n_{\text{base}} = \lfloor C_{\text{raw}} / M \rfloor`$
+       and $`r = C_{\text{raw}} \bmod M`$; blocks $`0 \dots r-1`$ have shortened
+       length $`n_i = n_{\text{base}} + 1`$, and blocks $`r \dots M-1`$ have
+       length $`n_i = n_{\text{base}}`$.
+     - Each block $i$ encodes $`k_i = n_i - P`$ data bytes and $P$ parity bytes
        (correcting up to $t = P / 2$ byte errors per block).
-     - Total data capacity per frame is $K\_{\\text{total}} = C\_{\\text{raw}} -
-       M \\cdot P$, giving `max_payload_per_frame = K_total - 20`. (When $P =
-       0$, ECC is disabled and $K\_{\\text{total}} = C\_{\\text{raw}}$.)
+     - Total data capacity per frame is
+       $`K_{\text{total}} = C_{\text{raw}} - M \cdot P`$, giving
+       `max_payload_per_frame = K_total - 20`. (When $P = 0$, ECC is disabled
+       and $`K_{\text{total}} = C_{\text{raw}}`$.)
 
 1. **Logical Frame Payload (`DataFrameHeader` + Zero-Padded SquashFS Slice)**:
 
-   - The $K\_{\\text{total}}$-byte logical buffer across the $M$ blocks consists
+   - The $`K_{\text{total}}`$-byte logical buffer across the $M$ blocks consists
      of a **20-byte `DataFrameHeader`** followed by `max_payload_per_frame`
      bytes of SquashFS data.
    - **Final-Frame Zero-Padding**: If the remaining SquashFS tail is shorter
@@ -327,11 +342,17 @@ without requiring matching CLI flags.
 
 3. **Spatial Byte Interleaving**: Video compression errors occur in spatial
    clusters. Before modulating the $M$ encoded codewords (`cw[0 .. M-1]`) onto
-   cells, bytes are interleaved column-by-column: $$\\text{for } j = 0 \\dots
-   n_0 - 1: \\quad \\text{for } i = 0 \\dots M - 1: \\quad \\text{if } j < n_i
-   \\text{ emit } \\text{cw}[i][j]$$ Adjacent bytes belonging to the same RS
-   codeword are thus separated by $M$ bytes on screen, spreading localised
-   compression artefacts evenly across all $M$ codewords.
+   cells, bytes are interleaved column-by-column:
+
+   ```math
+   \text{for } j = 0 \dots n_0 - 1: \quad
+   \text{for } i = 0 \dots M - 1: \quad
+   \text{if } j < n_i \text{ emit } \text{cw}[i][j]
+   ```
+
+   Adjacent bytes belonging to the same RS codeword are thus separated by $M$
+   bytes on screen, spreading localised compression artefacts evenly across all
+   $M$ codewords.
 
 ______________________________________________________________________
 
@@ -371,11 +392,11 @@ Options:
      a small file requires decoding ~25 frames instead of ~400 frames at 1080p
      `RGB111`).
 1. **Parallel Frame Preparation**:
-   - Emit $R\_{\\text{boot}}$ Bootstrap Superblock frames.
+   - Emit $`R_{\text{boot}}`$ Bootstrap Superblock frames.
    - A bounded worker pool slices the SquashFS image into
      `max_payload_per_frame` chunks (zero-padding the final chunk), computes
      `frame_crc32`, encodes balanced `RS(n_i, k_i)` blocks, interleaves bytes,
-     and renders solid $B \\times B$ cells + the 8-cell calibration strip
+     and renders solid $`B \times B`$ cells + the 8-cell calibration strip
      directly into `YUV420P` (using exact `BT.709` coefficients) or `RGB24`
      `AVFrame` buffers in sequential frame order.
    - Optionally emit 1 trailing backup Bootstrap Superblock frame at EOF
@@ -533,16 +554,17 @@ ______________________________________________________________________
 
 - Implement `SuperblockHeader` and `DataFrameHeader` serialisation + IEEE CRC32
   verification.
-- Implement Reed-Solomon over $\\text{GF}(2^8)$ (`RS(255, k)`, balanced
+- Implement Reed-Solomon over $`\text{GF}(2^8)`$ (`RS(255, k)`, balanced
   shortened `RS(n_i, k_i)`, and `RS(64, 32)`) and column-wise spatial byte
   interleaving.
 - Implement the 5 MSB-first colour profiles (`BW1`, `GREY2`, `RGB111`, `RGB222`,
   `RGB332`), Row 0/17 Bootstrap sync bars, 8-cell dynamic calibration strip,
   exact margin padding, and inner-core cell averaging.
 - **Verification**: Unit tests injecting synthetic colour range clamping
-  (`16..235`), gamma curves, Gaussian noise, simulated $2 \\times 2$ `4:2:0`
-  chroma subsampling, downscaling ($1920 \\times 1080 \\rightarrow 1280 \\times
-  720$), partial final-frame zero-padding, and burst symbol erasures.
+  (`16..235`), gamma curves, Gaussian noise, simulated $`2 \times 2`$ `4:2:0`
+  chroma subsampling, downscaling
+  ($`1920 \times 1080 \rightarrow 1280 \times 720`$), partial final-frame
+  zero-padding, and burst symbol erasures.
 
 ### Milestone 2: Video Muxing & `vhsfs-encode`
 
