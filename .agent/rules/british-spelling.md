@@ -1,6 +1,6 @@
-______________________________________________________________________
-
-## trigger: always_on
+---
+trigger: always_on
+---
 
 # British English Spelling
 
