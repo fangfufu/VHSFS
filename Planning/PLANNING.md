@@ -43,7 +43,7 @@ VHSFS is designed to survive **both**:
 - **Error Correction & Integrity**: Reed-Solomon over $\\text{GF}(2^8)$
   (`libfec` or self-contained `RS(255, k)` codec) + IEEE CRC32 (`zlib` /
   hardware-accelerated CRC)
-- **License**: GNU GPLv3
+- **Licence**: GNU GPLv3
 
 ______________________________________________________________________
 
@@ -72,7 +72,7 @@ flowchart LR
 
 Both executables link against a shared internal static library (`libvhsfs_core`)
 implementing frame geometry, symbol modulation/demodulation, per-frame colour
-calibration, Reed-Solomon interleaving, and header serialization.
+calibration, Reed-Solomon interleaving, and header serialisation.
 
 ______________________________________________________________________
 
@@ -82,7 +82,7 @@ ______________________________________________________________________
 
 Lossy video codecs operate on $8 \\times 8$ and $16 \\times 16$ pixel
 transform/macroblock boundaries. Storing data in pixel-aligned square regions of
-size $B \\times B$ (default $B = 16$) minimizes inter-symbol interference and
+size $B \\times B$ (default $B = 16$) minimises inter-symbol interference and
 compression artefacts.
 
 - **Exact Integer Grid Calculation**: Given frame dimensions $W \\times H$ and
@@ -91,7 +91,7 @@ compression artefacts.
 - **Crisp Solid-Cell Rendering (No Interpolation Blur)**: Each logical cell $(c,
   r)$ for $c \\in [0, G_w - 1], r \\in [0, G_h - 1]$ occupies exact pixel
   coordinates $\[cB, (c+1)B) \\times \[rB, (r+1)B)$ and is filled with a single
-  uniform $(R, G, B)$ colour (equivalent to nearest-neighbor point upscaling
+  uniform $(R, G, B)$ colour (equivalent to nearest-neighbour point upscaling
   with zero bilinear or bicubic filtering across cell boundaries).
 - **Margin Padding Without Stretching**: When $W$ or $H$ is not an exact
   multiple of $B$—for instance, at $1920 \\times 1080$ with $B = 16$, where
@@ -118,13 +118,13 @@ compression artefacts.
 
 Codec in-loop deblocking filters, `YUV 4:2:0` chroma bleeding, and DCT ringing
 corrupt the outer 2–4 pixels along cell edges, making single-pixel
-nearest-neighbor point sampling fragile under heavy compression.
+nearest-neighbour point sampling fragile under heavy compression.
 
 On decode, for each cell spanning $\[x_0, x_1) \\times \[y_0, y_1)$, the
 demodulator discards a 25% outer guard band on all four sides and computes the
 arithmetic mean $(R, G, B)$ across only the **central 50% $\\times$ 50% core**
 (e.g. the inner $8 \\times 8$ pixels `[x0 + 4 .. x0 + 11] x [y0 + 4 .. y0 + 11]`
-of a $16 \\times 16$ cell, falling back to at least the center $2 \\times 2$
+of a $16 \\times 16$ cell, falling back to at least the centre $2 \\times 2$
 pixels on heavily downscaled streams).
 
 ### 3.3 Per-Frame Dynamic Colour Calibration & Slicing
@@ -141,16 +141,16 @@ Every data frame reserves its **first 8 cells** (`row 0, cols 0..7`) as a fixed
 - $C_2 = (255, 0, 0)$ — Pure Red
 - $C_3 = (0, 255, 0)$ — Pure Green
 - $C_4 = (0, 0, 255)$ — Pure Blue
-- $C_5 = (85, 85, 85)$ — $1/3$ Gray
-- $C_6 = (170, 170, 170)$ — $2/3$ Gray
-- $C_7 = (128, 128, 128)$ — Mid Gray
+- $C_5 = (85, 85, 85)$ — $1/3$ Grey
+- $C_6 = (170, 170, 170)$ — $2/3$ Grey
+- $C_7 = (128, 128, 128)$ — Mid Grey
 
 Before demodulating data cells, the decoder samples $C_0 \\dots C_7$:
 
-- **Luma Profiles (`BW1`, `GRAY2`)**: Convert RGB to `BT.709` Luma $Y = 0.2126 R
+- **Luma Profiles (`BW1`, `GREY2`)**: Convert RGB to `BT.709` Luma $Y = 0.2126 R
   \+ 0.7152 G + 0.0722 B$.
   - `BW1` decision threshold: $T = \\frac{1}{2}(Y(C_0) + Y(C_1))$.
-  - `GRAY2` 4-level centroids: $\\mu_0 = Y(C_0), \\mu_1 = Y(C_5), \\mu_2 =
+  - `GREY2` 4-level centroids: $\\mu_0 = Y(C_0), \\mu_1 = Y(C_5), \\mu_2 =
     Y(C_6), \\mu_3 = Y(C_1)$, with decision thresholds halfway between adjacent
     centroids $T_k = \\frac{1}{2}(\\mu_k + \\mu\_{k+1})$ for $k \\in {0, 1, 2}$,
     automatically compensating for non-linear gamma transfer curves.
@@ -161,9 +161,9 @@ Before demodulating data cells, the decoder samples $C_0 \\dots C_7$:
   - For `RGB111` (binary per channel), slice each channel at
     $\\frac{1}{2}(L\_{ch} + H\_{ch})$.
   - For multi-level channels (`RGB222` 4-level and `RGB332` 8-level R/G, 4-level
-    B), normalize $v\_{ch}$ via piecewise-linear interpolation across the
-    measured gray/endpoint references $(C_0, C_5, C_6, C_1)$ onto $\\hat{v}_{ch}
-    \\in [0, 1]$, then quantize to $K \\in {4, 8}$ levels via $\\lfloor
+    B), normalise $v\_{ch}$ via piecewise-linear interpolation across the
+    measured grey/endpoint references $(C_0, C_5, C_6, C_1)$ onto $\\hat{v}_{ch}
+    \\in [0, 1]$, then quantise to $K \\in {4, 8}$ levels via $\\lfloor
     \\hat{v}_{ch} \\cdot (K - 1) + 0.5 \\rfloor$.
 
 ### 3.4 Configurable Colour / Symbol Profiles & Bit Packing
@@ -177,7 +177,7 @@ frame:
 1. **`BW1` (ID `0` — 1 bit/cell, 8 cells = 1 byte)**:
    - Cell $i \\in [0..7]$ encodes bit $(7 - i)$ of the byte: `0 -> (0, 0, 0)`,
      `1 -> (255, 255, 255)`.
-1. **`GRAY2` (ID `1` — 2 bits/cell, 4 cells = 1 byte)**:
+1. **`GREY2` (ID `1` — 2 bits/cell, 4 cells = 1 byte)**:
    - Cell $i \\in [0..3]$ encodes 2-bit dibit `(byte >> (6 - 2*i)) & 0x03`,
      mapped via `{0, 85, 170, 255}` equally onto $(R, G, B)$.
 1. **`RGB111` (ID `2` — 3 bits/cell, 8 cells = 3 bytes)**:
@@ -203,7 +203,7 @@ frame:
 For any resolution and cell size, raw byte capacity per frame is
 $C\_{\\text{raw}} = \\lfloor N\_{\\text{cells}} / G\_{\\text{cells}} \\rfloor
 \\times G\_{\\text{bytes}}$, where $(G\_{\\text{cells}}, G\_{\\text{bytes}})$ is
-`(8, 1)` for `BW1`, `(4, 1)` for `GRAY2`, `(8, 3)` for `RGB111`, `(4, 3)` for
+`(8, 1)` for `BW1`, `(4, 1)` for `GREY2`, `(8, 3)` for `RGB111`, `(4, 3)` for
 `RGB222`, and `(1, 1)` for `RGB332`. Any leftover trailing cells ($\<
 G\_{\\text{cells}}$) at the end of the final row are rendered black `(0, 0, 0)`
 and ignored.
@@ -215,7 +215,7 @@ profiles.)*
 |  ID | Profile  | Bits / Cell | Channel Mapping                                | Raw Bytes / Frame (1080p, $B=16$) | Net Payload / Frame (`RS` $2t=32$) |     Net Throughput @ 1080p60 | Recommended Use Case                             |
 | --: | -------- | :---------: | ---------------------------------------------- | --------------------------------: | ---------------------------------: | ---------------------------: | ------------------------------------------------ |
 | `0` | `BW1`    |      1      | 2-level Luma `{0, 255}`                        |                           1,004 B |                              856 B |   ~50.2 KiB/s (~3.0 MiB/min) | Extreme compression / low-res transcodes         |
-| `1` | `GRAY2`  |      2      | 4-level Luma `{0, 85, 170, 255}`               |                           2,008 B |                            1,732 B |  ~101.5 KiB/s (~6.0 MiB/min) | Harsh hosts; immune to `4:2:0` chroma loss       |
+| `1` | `GREY2`  |      2      | 4-level Luma `{0, 85, 170, 255}`               |                           2,008 B |                            1,732 B |  ~101.5 KiB/s (~6.0 MiB/min) | Harsh hosts; immune to `4:2:0` chroma loss       |
 | `2` | `RGB111` |      3      | 1-bit R, 1-bit G, 1-bit B (`{0,255}^3`)        |                           3,012 B |                            2,608 B |  ~152.8 KiB/s (~9.0 MiB/min) | **Default** — best density/resilience on YouTube |
 | `3` | `RGB222` |      6      | 2-bit R, 2-bit G, 2-bit B (`{0,85,170,255}^3`) |                           6,024 B |                            5,236 B | ~306.8 KiB/s (~18.0 MiB/min) | High-bitrate hosts (Vimeo / 4K uploads)          |
 | `4` | `RGB332` |      8      | 3-bit R, 3-bit G, 2-bit B (`rgb8`)             |                           8,032 B |                            6,988 B | ~409.5 KiB/s (~24.0 MiB/min) | Local / self-hosted MP4 (`CRF <= 18`)            |
@@ -253,7 +253,7 @@ without requiring matching CLI flags.
   - **Row 17 (32 cells — Bottom Sync & Calibration Bar, `0x1C 0x55 0x55 0x58`
     MSB-first)**:
     - Exact bitwise inverse of Row 0, confirming vertical framing and
-      orientation. A candidate frame is recognized as a Bootstrap Frame when the
+      orientation. A candidate frame is recognised as a Bootstrap Frame when the
       combined 64-bit sync pattern of Row 0 + Row 17 matches within a Hamming
       distance $\\le 6$.
 - **Redundancy Against Frame Drops**: The Bootstrap Frame is emitted
@@ -272,7 +272,7 @@ without requiring matching CLI flags.
 |    `7` |    1 | `cell_size`         | Pixel width/height $B$ of each cell in data frames (default `16`)                 |
 |    `8` |    2 | `encode_width`      | Original encoded canvas width in pixels (e.g. `1920`)                             |
 |   `10` |    2 | `encode_height`     | Original encoded canvas height in pixels (e.g. `1080`)                            |
-|   `12` |    1 | `color_profile`     | Modulation profile ID (`0`=`BW1` .. `4`=`RGB332`)                                 |
+|   `12` |    1 | `colour_profile`    | Modulation profile ID (`0`=`BW1` .. `4`=`RGB332`)                                 |
 |   `13` |    1 | `rs_parity_bytes`   | Reed-Solomon parity bytes $2t$ per codeword, even `0..128` (default `32`)         |
 |   `14` |    2 | `bootstrap_frames`  | Count of leading bootstrap frames $R\_{\\text{boot}}$ before Data Frame 0         |
 |   `16` |    8 | `squashfs_size`     | Exact byte length of the embedded SquashFS image                                  |
@@ -330,7 +330,7 @@ without requiring matching CLI flags.
    cells, bytes are interleaved column-by-column: $$\\text{for } j = 0 \\dots
    n_0 - 1: \\quad \\text{for } i = 0 \\dots M - 1: \\quad \\text{if } j < n_i
    \\text{ emit } \\text{cw}[i][j]$$ Adjacent bytes belonging to the same RS
-   codeword are thus separated by $M$ bytes on screen, spreading localized
+   codeword are thus separated by $M$ bytes on screen, spreading localised
    compression artefacts evenly across all $M$ codewords.
 
 ______________________________________________________________________
@@ -347,7 +347,7 @@ Options:
   -H, --height <px>         Video height (default: 1080)
   -r, --fps <num>           Constant framerate in Hz (default: 60)
   -b, --block-size <px>     Pixel size per cell (default: 16)
-  -p, --profile <name>      bw1 | gray2 | rgb111 | rgb222 | rgb332 (default: rgb111)
+  -p, --profile <name>      bw1 | grey2 | rgb111 | rgb222 | rgb332 (default: rgb111)
   -e, --ecc-bytes <even>    RS parity bytes per codeword, 0..128 (default: 32)
   -c, --codec <name>        FFmpeg video codec (default: libx264)
       --preset <name>       Codec speed/compression preset (default: superfast)
@@ -531,12 +531,12 @@ ______________________________________________________________________
 
 ### Milestone 1: Core Frame Codec & Error Correction (`libvhsfs_core`)
 
-- Implement `SuperblockHeader` and `DataFrameHeader` serialization + IEEE CRC32
+- Implement `SuperblockHeader` and `DataFrameHeader` serialisation + IEEE CRC32
   verification.
 - Implement Reed-Solomon over $\\text{GF}(2^8)$ (`RS(255, k)`, balanced
   shortened `RS(n_i, k_i)`, and `RS(64, 32)`) and column-wise spatial byte
   interleaving.
-- Implement the 5 MSB-first colour profiles (`BW1`, `GRAY2`, `RGB111`, `RGB222`,
+- Implement the 5 MSB-first colour profiles (`BW1`, `GREY2`, `RGB111`, `RGB222`,
   `RGB332`), Row 0/17 Bootstrap sync bars, 8-cell dynamic calibration strip,
   exact margin padding, and inner-core cell averaging.
 - **Verification**: Unit tests injecting synthetic colour range clamping
