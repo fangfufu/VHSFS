@@ -21,8 +21,8 @@ void rgb24_to_yuv420p(const std::uint8_t *rgb, int width, int height,
                       std::uint8_t *y, std::uint8_t *u, std::uint8_t *v);
 
 struct VideoSinkOptions {
-    int width = 1920;
-    int height = 1080;
+    int width = 3840;
+    int height = 2160;
     int fps = 60;
     std::string codec = "libx264";
     std::string preset = "superfast"; // libx264 only

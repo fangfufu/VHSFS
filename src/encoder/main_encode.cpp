@@ -39,8 +39,8 @@ namespace {
 struct Options {
     std::string input;
     std::string output;
-    int width = 1920;
-    int height = 1080;
+    int width = 3840;
+    int height = 2160;
     int fps = 60;
     int block = 16;
     std::string profile = "rgb111";
@@ -60,8 +60,8 @@ void usage(const char *prog) {
                  "Usage: %s <input-dir-or-sqfs> <output-video> [options]\n"
                  "\n"
                  "Options:\n"
-                 "  -W, --width <px>        video width (default: 1920)\n"
-                 "  -H, --height <px>       video height (default: 1080)\n"
+                 "  -W, --width <px>        video width (default: 3840)\n"
+                 "  -H, --height <px>       video height (default: 2160)\n"
                  "  -r, --fps <num>         constant frame rate in Hz\n"
                  "                          (default: 60)\n"
                  "  -b, --block-size <px>   pixel size per cell\n"
@@ -80,8 +80,8 @@ void usage(const char *prog) {
                  "                          (default: 15; 1 = all intra)\n"
                  "      --preset-profile <p>  convenience preset applied\n"
                  "                          before other options: youtube\n"
-                 "                          (rgb111, ecc 32, 1080p60, crf 18)\n"
-                 "                          or local (rgb332, ecc 8, 1080p60,\n"
+                 "                          (rgb111, ecc 32, 4K60, crf 18)\n"
+                 "                          or local (rgb332, ecc 8, 4K60,\n"
                  "                          crf 18, preset medium)\n"
                  "      --sqfs-comp <alg>   SquashFS compressor: zstd | xz |\n"
                  "                          lz4 | gzip (default: zstd)\n"
@@ -183,8 +183,8 @@ double parse_double(const char *s, const char *opt) {
 //           density with 8-bit RGB332 cells and lower ECC.
 void apply_preset_profile(Options &o, const std::string &name) {
     if (name == "youtube") {
-        o.width = 1920;
-        o.height = 1080;
+        o.width = 3840;
+        o.height = 2160;
         o.fps = 60;
         o.block = 16;
         o.profile = "rgb111";
@@ -194,8 +194,8 @@ void apply_preset_profile(Options &o, const std::string &name) {
         o.crf = 18.0;
         o.gop = 15;
     } else if (name == "local") {
-        o.width = 1920;
-        o.height = 1080;
+        o.width = 3840;
+        o.height = 2160;
         o.fps = 60;
         o.block = 16;
         o.profile = "rgb332";
