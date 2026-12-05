@@ -66,7 +66,7 @@ Convenience presets (applied first; explicit flags still win):
 | `local`   | `rgb332` | 8         | max density for direct file transfer |
 
 ```sh
-# default (== --preset-profile youtube): 1080p60, rgb111, ecc 32, crf 18
+# default (== --preset-profile youtube): 4K60, rgb111, ecc 32, crf 18
 build/vhsfs-encode ./mydir archive.mp4 --verify
 
 # high-density local file
@@ -94,6 +94,10 @@ fusermount3 -u <mountpoint>
 
 The mount is read-only. Reads that hit data the video no longer contains (e.g. a
 frame a platform dropped) fail with a clean `EIO` rather than returning garbage.
+
+## Example
+
+- [Example VHSFS video on YouTube](https://www.youtube.com/watch?v=WO1qGfI-k1A)
 
 ## How it works (brief)
 
