@@ -106,4 +106,4 @@ add_test(NAME e2e_transcode
 set_tests_properties(e2e_transcode PROPERTIES
   LABELS "e2e"
   SKIP_RETURN_CODE 2
-  TIMEOUT 3600)
+  TIMEOUT 300)

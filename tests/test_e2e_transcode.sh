@@ -148,9 +148,11 @@ reencode() {  # $1 = label, $2 = filter ("" if none), rest = ffmpeg options
     if [ -n "$vf" ]; then set -- -vf "$vf" "$@"; fi
     # timeout guard: a hung encoder (observed once: svtav1 thread pool
     # deadlocked, all threads in futex_wait, zero CPU) must fail this
-    # case, not the whole suite.
-    timeout 1200 ffmpeg -hide_banner -loglevel error -y -i "$WORK/clean.mp4" \
-        "$@" $mf -an "$out" 2> "$WORK/ff-$label.log"
+    # case, not the whole suite. -nostdin prevents SIGTTIN when run in
+    # a backgrounded PTY.
+    timeout 120 ffmpeg -nostdin -hide_banner -loglevel error -y \
+        -i "$WORK/clean.mp4" "$@" $mf -an "$out" \
+        < /dev/null 2> "$WORK/ff-$label.log"
     local rc=$?
     if [ $rc -eq 124 ]; then
         echo "  ERROR: re-encode $label timed out (encoder hang?)"
