@@ -4,16 +4,19 @@
 // and 5.
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
+#include <stdexcept>
 #include <string>
+#include <sys/stat.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 extern "C" {
@@ -97,6 +100,60 @@ void usage(const char *prog) {
 [[noreturn]] void die(const std::string &msg) {
     std::fprintf(stderr, "vhsfs-encode: %s\n", msg.c_str());
     std::exit(1);
+}
+
+struct UniqueFd {
+    int fd = -1;
+    UniqueFd() = default;
+    explicit UniqueFd(int f) : fd(f) {}
+    ~UniqueFd() {
+        if (fd >= 0)
+            ::close(fd);
+    }
+    UniqueFd(const UniqueFd &) = delete;
+    UniqueFd &operator=(const UniqueFd &) = delete;
+    UniqueFd(UniqueFd &&o) noexcept : fd(o.fd) { o.fd = -1; }
+    UniqueFd &operator=(UniqueFd &&o) noexcept {
+        if (this != &o) {
+            if (fd >= 0)
+                ::close(fd);
+            fd = o.fd;
+            o.fd = -1;
+        }
+        return *this;
+    }
+    int get() const { return fd; }
+};
+
+UniqueFd create_temp_squashfs() {
+    std::string tmpl = "/var/tmp/vhsfs-XXXXXX";
+    const int fd = ::mkstemp(tmpl.data());
+    if (fd < 0)
+        throw std::runtime_error(
+            "cannot create temporary file in /var/tmp: " +
+            std::string(std::strerror(errno)));
+    // Unlink immediately so the OS reclaims it on exit or crash.
+    ::unlink(tmpl.c_str());
+    return UniqueFd(fd);
+}
+
+void pread_exact(int fd, std::uint8_t *dst, size_t len,
+                 std::uint64_t offset) {
+    size_t done = 0;
+    while (done < len) {
+        const ssize_t n = ::pread(
+            fd, dst + done, len - done,
+            static_cast<off_t>(offset + static_cast<std::uint64_t>(done)));
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            throw std::runtime_error("pread failed: " +
+                                     std::string(std::strerror(errno)));
+        }
+        if (n == 0)
+            throw std::runtime_error("unexpected EOF reading SquashFS image");
+        done += static_cast<size_t>(n);
+    }
 }
 
 long parse_long(const char *s, const char *opt) {
@@ -222,14 +279,16 @@ Options parse_args(int argc, char **argv) {
 struct VerifyCtx {
     const FrameGrid *grid = nullptr;
     const SuperblockHeader *hdr = nullptr;
-    const std::vector<std::uint8_t> *image = nullptr;
+    int image_fd = -1;
+    std::uint64_t image_size = 0;
+    std::vector<std::uint8_t> ref;
     SwsContext *sws = nullptr;
     int sws_w = 0, sws_h = 0, sws_fmt = -1;
     std::vector<std::uint8_t> rgb;
     std::uint64_t frames = 0;
     std::uint64_t boot_frames = 0;
     std::uint64_t data_frames = 0;
-    size_t expected = 0;
+    std::uint64_t expected = 0;
     int corrected = 0;
     bool boot_ok = false;
     bool saw_eof = false;
@@ -272,7 +331,7 @@ struct VerifyCtx {
         if (bc >= 0) {
             corrected += bc;
             if (!boot_ok) {
-                if (b.squashfs_size != image->size() ||
+                if (b.squashfs_size != image_size ||
                     b.total_data_frames != hdr->total_data_frames ||
                     b.encode_width != hdr->encode_width ||
                     b.encode_height != hdr->encode_height ||
@@ -296,14 +355,18 @@ struct VerifyCtx {
                 ": invalid or uncorrectable data frame");
         if (df.hdr.data_offset != expected)
             die("frame " + std::to_string(frames) + ": data_offset drift");
-        if (df.payload.size() > image->size() - expected ||
-            (!df.payload.empty() &&
-             std::memcmp(image->data() + expected, df.payload.data(),
-                         df.payload.size()) != 0))
+        if (df.payload.size() > image_size - expected)
             die("frame " + std::to_string(frames) + ": payload mismatch");
+        if (!df.payload.empty()) {
+            ref.resize(df.payload.size());
+            pread_exact(image_fd, ref.data(), df.payload.size(), expected);
+            if (std::memcmp(ref.data(), df.payload.data(),
+                            df.payload.size()) != 0)
+                die("frame " + std::to_string(frames) + ": payload mismatch");
+        }
         expected += df.payload.size();
         corrected += df.corrected;
-        if (expected == image->size())
+        if (expected == image_size)
             saw_eof = (df.hdr.flags & 0x01) != 0;
         ++data_frames;
         return;
@@ -311,8 +374,8 @@ struct VerifyCtx {
 };
 
 void verify_video(const std::string &path, const FrameGrid &grid,
-                  const SuperblockHeader &hdr,
-                  const std::vector<std::uint8_t> &image) {
+                  const SuperblockHeader &hdr, int image_fd,
+                  std::uint64_t image_size) {
     std::fprintf(stderr, "verify: decoding %s\n", path.c_str());
     AVFormatContext *ictx = nullptr;
     if (avformat_open_input(&ictx, path.c_str(), nullptr, nullptr) < 0)
@@ -335,7 +398,8 @@ void verify_video(const std::string &path, const FrameGrid &grid,
     VerifyCtx ctx;
     ctx.grid = &grid;
     ctx.hdr = &hdr;
-    ctx.image = &image;
+    ctx.image_fd = image_fd;
+    ctx.image_size = image_size;
 
     AVPacket *pkt = av_packet_alloc();
     AVFrame *frame = av_frame_alloc();
@@ -377,9 +441,9 @@ void verify_video(const std::string &path, const FrameGrid &grid,
 
     if (!ctx.boot_ok)
         die("verify: no valid leading bootstrap frame");
-    if (ctx.expected != image.size())
+    if (ctx.expected != image_size)
         die("verify: recovered " + std::to_string(ctx.expected) + " of " +
-            std::to_string(image.size()) + " bytes");
+            std::to_string(image_size) + " bytes");
     if (ctx.data_frames != hdr.total_data_frames)
         die("verify: data frame count mismatch");
     if (!ctx.saw_eof)
@@ -388,19 +452,19 @@ void verify_video(const std::string &path, const FrameGrid &grid,
         die("verify: trailing backup bootstrap frame missing");
     std::fprintf(stderr,
                  "verify: OK: %llu frames (%llu bootstrap, %llu data), "
-                 "%zu image bytes, %d RS-corrected bytes\n",
+                 "%llu image bytes, %d RS-corrected bytes\n",
                  (unsigned long long)ctx.frames,
                  (unsigned long long)ctx.boot_frames,
-                 (unsigned long long)ctx.data_frames, image.size(),
-                 ctx.corrected);
+                 (unsigned long long)ctx.data_frames,
+                 (unsigned long long)image_size, ctx.corrected);
 }
 
 // --------------------------------------------------------------------
 // Encode.
 // --------------------------------------------------------------------
 
-void encode(const Options &o, Profile profile,
-            const std::vector<std::uint8_t> &image) {
+void encode(const Options &o, Profile profile, int image_fd,
+            std::uint64_t image_size) {
     FrameGrid grid =
         FrameGrid::make(o.width, o.height, o.block, profile, o.ecc);
     if (grid.max_payload == 0)
@@ -408,7 +472,7 @@ void encode(const Options &o, Profile profile,
             "raise -W/-H, lower -b, or reduce -e");
 
     const std::uint64_t nd =
-        (image.size() + grid.max_payload - 1) / grid.max_payload;
+        (image_size + grid.max_payload - 1) / grid.max_payload;
     const int rboot = 4;
     const bool trailing = true; // one backup bootstrap at EOF
     const std::uint64_t total =
@@ -422,17 +486,18 @@ void encode(const Options &o, Profile profile,
     hdr.colour_profile = static_cast<std::uint8_t>(profile);
     hdr.rs_parity_bytes = static_cast<std::uint8_t>(o.ecc);
     hdr.bootstrap_frames = static_cast<std::uint16_t>(rboot);
-    hdr.squashfs_size = image.size();
+    hdr.squashfs_size = image_size;
     hdr.total_data_frames = static_cast<std::uint32_t>(nd);
 
     std::fprintf(
         stderr,
         "encode: %dx%d @%d fps, %s, cell %d, profile %s, P=%d: "
-        "%zu image bytes -> %llu data frames (%zu B/frame), "
+        "%llu image bytes -> %llu data frames (%zu B/frame), "
         "%llu video frames\n",
         o.width, o.height, o.fps, o.codec.c_str(), o.block,
-        o.profile.c_str(), o.ecc, image.size(), (unsigned long long)nd,
-        grid.max_payload, (unsigned long long)total);
+        o.profile.c_str(), o.ecc, (unsigned long long)image_size,
+        (unsigned long long)nd, grid.max_payload,
+        (unsigned long long)total);
 
     VideoSinkOptions vopts;
     vopts.width = o.width;
@@ -452,11 +517,14 @@ void encode(const Options &o, Profile profile,
             render_bootstrap(o.width, o.height, hdr, out);
         } else {
             const std::uint64_t fi = i - (std::uint64_t)rboot;
-            const size_t off = (size_t)fi * (size_t)grid.max_payload;
-            const size_t len =
-                std::min((size_t)grid.max_payload, image.size() - off);
-            encode_data_frame(grid, image.data() + off, len,
-                              fi + 1 == nd, (std::uint64_t)off, out);
+            const std::uint64_t off = fi * (std::uint64_t)grid.max_payload;
+            const size_t len = static_cast<size_t>(
+                std::min<std::uint64_t>(grid.max_payload, image_size - off));
+            std::vector<std::uint8_t> payload(len);
+            if (len > 0)
+                pread_exact(image_fd, payload.data(), len, off);
+            encode_data_frame(grid, payload.data(), len,
+                              fi + 1 == nd, off, out);
         }
     };
 
@@ -501,7 +569,7 @@ void encode(const Options &o, Profile profile,
                                        : 0.0);
 
     if (o.verify)
-        verify_video(o.output, grid, hdr, image);
+        verify_video(o.output, grid, hdr, image_fd, image_size);
 }
 
 } // namespace
@@ -524,27 +592,37 @@ int main(int argc, char **argv) {
         if (!profile_parse(o.profile.c_str(), &profile))
             die("unknown --profile: " + o.profile);
 
-        std::vector<std::uint8_t> image;
+        UniqueFd image_fd;
+        std::uint64_t image_size = 0;
         std::error_code ec;
         if (std::filesystem::is_directory(o.input, ec)) {
             SquashFSOptions sqo;
             sqo.block_size = o.sqfs_block;
             sqo.compressor = o.sqfs_comp;
-            image = build_squashfs(o.input, sqo);
+            image_fd = create_temp_squashfs();
+            image_size = build_squashfs_fd(o.input, sqo, image_fd.get());
         } else {
-            std::ifstream in(o.input, std::ios::binary);
-            if (!in)
-                die("cannot open input: " + o.input);
-            image.assign(std::istreambuf_iterator<char>(in),
-                         std::istreambuf_iterator<char>());
-            if (!is_squashfs(image.data(), image.size()))
+            const int fd = ::open(o.input.c_str(), O_RDONLY);
+            if (fd < 0)
+                die("cannot open input: " + o.input + ": " +
+                    std::strerror(errno));
+            image_fd = UniqueFd(fd);
+            struct stat st{};
+            if (::fstat(image_fd.get(), &st) != 0)
+                die("cannot stat input: " + o.input + ": " +
+                    std::strerror(errno));
+            image_size = static_cast<std::uint64_t>(st.st_size);
+            std::uint8_t magic[4] = {0, 0, 0, 0};
+            if (image_size >= 4)
+                pread_exact(image_fd.get(), magic, 4, 0);
+            if (!is_squashfs(magic, image_size >= 4 ? 4 : 0))
                 die("input is not a SquashFS image (missing hsqs magic): " +
                     o.input);
         }
-        std::fprintf(stderr, "squashfs: %zu bytes from %s\n", image.size(),
-                     o.input.c_str());
+        std::fprintf(stderr, "squashfs: %llu bytes from %s\n",
+                     (unsigned long long)image_size, o.input.c_str());
 
-        encode(o, profile, image);
+        encode(o, profile, image_fd.get(), image_size);
     } catch (const std::exception &e) {
         die(e.what());
     }

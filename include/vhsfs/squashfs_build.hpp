@@ -30,6 +30,12 @@ struct SquashFSOptions {
 std::vector<std::uint8_t> build_squashfs(const std::string &root_dir,
                                          const SquashFSOptions &opts);
 
+// Same as build_squashfs, but writes directly to the open file
+// descriptor `fd` (from offset 0) to avoid holding the full image in
+// memory. Returns the resulting image size in bytes.
+std::uint64_t build_squashfs_fd(const std::string &root_dir,
+                                const SquashFSOptions &opts, int fd);
+
 // True if the buffer starts with the SquashFS "hsqs" magic.
 bool is_squashfs(const std::uint8_t *data, size_t len);
 
