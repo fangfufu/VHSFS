@@ -272,6 +272,40 @@ int main() {
     CHECK(reader->read_bytes(image.size(), buf.data(), 16) == 0,
           "read at EOF returns 0");
 
+    // Overestimated frame_count() (as in MKV/WebM with audio): prefetch
+    // must not probe the trailing backup frame or past actual EOF.
+    {
+        struct OvershootSource : IVideoSource {
+            IVideoSource &inner;
+            int extra;
+            int max_idx = -1;
+            OvershootSource(IVideoSource &s, int ex) : inner(s), extra(ex) {}
+            int frame_count() const override {
+                return inner.frame_count() + extra;
+            }
+            void dimensions(int &w, int &h) const override {
+                inner.dimensions(w, h);
+            }
+            VideoFrame decode_frame_at(int idx) override {
+                if (idx > max_idx)
+                    max_idx = idx;
+                if (idx >= inner.frame_count())
+                    throw std::runtime_error("End of file");
+                return inner.decode_frame_at(idx);
+            }
+        } os(pool, 5);
+        VirtualBlockReader::Options oopt;
+        oopt.prefetch_frames = 8;
+        auto ordr = VirtualBlockReader::create(os, oopt);
+        std::vector<std::uint8_t> tail(image.size());
+        const long rn = ordr->read_bytes(0, tail.data(), tail.size());
+        CHECK(rn == (long)image.size() && tail == image,
+              "overshoot source reads full image bit-exact");
+        CHECK(os.max_idx <= pool.frame_count() - 2,
+              "prefetch stopped before trailing backup (max_idx=%d, total=%d)",
+              os.max_idx, pool.frame_count());
+    }
+
     // -- Cleanup + summary. -------------------------------------------
     fs::remove_all(root);
     std::filesystem::remove(video);

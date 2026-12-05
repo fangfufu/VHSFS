@@ -144,6 +144,8 @@ class VirtualBlockReader {
     // data-frame index -> (video index - nominal video index); only
     // non-zero deltas are stored.
     std::unordered_map<size_t, int> anchor_delta_;
+    int max_pos_delta_ = 0;
+    int known_eof_ = -1;
 };
 
 } // namespace vhsfs
