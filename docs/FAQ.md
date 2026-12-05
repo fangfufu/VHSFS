@@ -37,3 +37,24 @@ Instead, `vhsfs-mount` randomly seeks the video file on demand:
   performs cursor-aware GOP seeking (`av_seek_frame` with
   `AVSEEK_FLAG_BACKWARD`), backed by a pool of decoder cursors
   (`VideoCursorPool`), an LRU payload cache, and optional forward prefetching.
+
+## Can the decoder recognise blocks of different sizes?
+
+Yes, across different videos, though all data frames within a single video must
+use the same uniform block (cell) size:
+
+- **Bootstrap header:** `vhsfs-encode` stores the chosen `--block-size` in
+  `hdr.cell_size` (`src/encoder/main_encode.cpp`) and writes it into the leading
+  bootstrap frames using a fixed `32x18` BW1 grid
+  (`include/vhsfs/frame_codec.hpp`).
+- **Automatic detection:** When opening a video, `BlockReader`
+  (`src/decoder/block_reader.cpp`) decodes the bootstrap header, reads
+  `cell_size` along with `encode_width` and `encode_height`, and constructs the
+  `FrameGrid` for all subsequent data frames.
+- **Resolution scaling:** If the video has been re-encoded or scaled to a
+  different resolution, `cell_rect()` (`src/common/frame_codec.cpp`) maps each
+  cell proportionally from the original `FrameGrid` dimensions.
+
+Because `cell_size` is a single `uint8_t` field in the bootstrap header
+(`include/vhsfs/format.hpp`), mixed block sizes within the same frame or across
+different frames of the same video are not supported.
