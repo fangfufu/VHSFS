@@ -684,19 +684,6 @@ int VhsfsFuse::run(const std::string &mountpoint, bool foreground,
     kOps.listxattr = vhsfs_tr_listxattr;
     kOps.getxattr = vhsfs_tr_getxattr;
 
-    // Optional self-daemonization (the low-level API does not do it).
-    if (!foreground) {
-        const pid_t pid = ::fork();
-        if (pid < 0) {
-            std::perror("vhsfs: fork");
-            return 1;
-        }
-        if (pid > 0)
-            return 0;
-        ::setsid();
-        (void)::chdir("/");
-    }
-
     struct fuse_args args = FUSE_ARGS_INIT(0, nullptr);
     (void)fuse_opt_add_arg(&args, "vhsfs-mount");
     (void)fuse_opt_add_arg(&args, "-o");
@@ -725,6 +712,16 @@ int VhsfsFuse::run(const std::string &mountpoint, bool foreground,
         std::fprintf(stderr, "vhsfs: cannot mount %s (is it created and "
                              "writable by your user?)\n",
                      mountpoint.c_str());
+        fuse_remove_signal_handlers(se);
+        fuse_session_destroy(se);
+        fuse_opt_free_args(&args);
+        return 1;
+    }
+    // Daemonise only after mounting so relative mountpoints resolve
+    // against the caller's working directory and mount errors surface.
+    if (fuse_daemonize(foreground ? 1 : 0) != 0) {
+        std::fprintf(stderr, "vhsfs: fuse_daemonize failed\n");
+        fuse_session_unmount(se);
         fuse_remove_signal_handlers(se);
         fuse_session_destroy(se);
         fuse_opt_free_args(&args);
