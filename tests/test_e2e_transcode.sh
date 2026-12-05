@@ -90,6 +90,10 @@ open(fix + "/big.bin", "wb").write(lcg_bytes(700 * 1024, 0x5EED))
 open(fix + "/seq1.bin", "wb").write(lcg_bytes(300 * 1024, 0x51))
 open(fix + "/seq2.bin", "wb").write(lcg_bytes(300 * 1024, 0x52))
 open(fix + "/sub/deep/exact_block.bin", "wb").write(lcg_bytes(65536, 0x53))
+import os
+os.makedirs(fix + "/many", exist_ok=True)
+for i in range(160):
+    open(f"{fix}/many/entry_{i:03d}_longname.txt", "w").write(f"{i}\n")
 EOF
     ln -s ../hello.txt "$FIX/sub/link.txt"
     ln "$FIX/hello.txt" "$FIX/sub/deep/hardlink.txt"

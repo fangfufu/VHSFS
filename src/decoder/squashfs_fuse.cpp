@@ -315,6 +315,8 @@ VhsfsFuse::InodeEntry *VhsfsFuse::load_inode(sqfs_u64 iref) {
     }
     const fuse_ino_t ino = to_fuse_ino(inode->base.inode_number);
     auto res = inodes_.emplace(ino, InodeEntry{inode});
+    if (!res.second)
+        free(inode);
     return &res.first->second;
 }
 
@@ -357,8 +359,12 @@ VhsfsFuse::InodeEntry *VhsfsFuse::lookup_name(fuse_ino_t parent_ino,
         const int cmp = std::strcmp((const char *)ent->name, name);
         const bool match = cmp == 0;
         free(ent);
-        if (match)
-            return load_inode(iref);
+        if (match) {
+            InodeEntry *entry = load_inode(iref);
+            if (entry == nullptr)
+                *err = EIO;
+            return entry;
+        }
     }
 }
 
@@ -447,36 +453,40 @@ void VhsfsFuse::on_readdir(fuse_req_t req, fuse_ino_t ino, size_t bufsize,
     // POSIX requires "." and ".."; FUSE low-level expects them in the
     // reply. Each entry's off is (1-based position + 1), so the
     // kernel's next `offset` equals the number of entries received so
-    // far (synthetic ones included).
-    if (offset < 2) {
+    // far (synthetic ones included). Note: fuse_add_direntry() returns
+    // the bytes *needed*, which exceeds the remaining buffer when full.
+    if (offset == 0) {
         struct stat dot;
         std::memset(&dot, 0, sizeof(dot));
         dot.st_ino = ino;
         dot.st_mode = S_IFDIR;
         const size_t a0 =
             fuse_add_direntry(req, buf, bufsize, ".", &dot, (off_t)1);
-        if (a0 == 0) {
-            fuse_reply_buf(req, buf, 0);
+        if (a0 > bufsize) {
+            fuse_reply_err(req, EINVAL);
             std::free(buf);
             return;
         }
         used += a0;
-        if (offset == 0) {
-            InodeEntry *pe = (e->parent != 0) ? get_entry(e->parent) : nullptr;
-            struct stat dotdot;
-            std::memset(&dotdot, 0, sizeof(dotdot));
-            dotdot.st_ino = pe ? to_fuse_ino(pe->inode->base.inode_number)
-                               : kRootIno;
-            dotdot.st_mode = S_IFDIR;
-            const size_t a1 = fuse_add_direntry(
-                req, buf + used, bufsize - used, "..", &dotdot, (off_t)2);
-            if (a1 == 0) {
+    }
+    if (offset <= 1) {
+        InodeEntry *pe = (e->parent != 0) ? get_entry(e->parent) : nullptr;
+        struct stat dotdot;
+        std::memset(&dotdot, 0, sizeof(dotdot));
+        dotdot.st_ino =
+            pe ? to_fuse_ino(pe->inode->base.inode_number) : kRootIno;
+        dotdot.st_mode = S_IFDIR;
+        const size_t a1 = fuse_add_direntry(req, buf + used, bufsize - used,
+                                            "..", &dotdot, (off_t)2);
+        if (a1 > bufsize - used) {
+            if (used == 0)
+                fuse_reply_err(req, EINVAL);
+            else
                 fuse_reply_buf(req, buf, used);
-                std::free(buf);
-                return;
-            }
-            used += a1;
+            std::free(buf);
+            return;
         }
+        used += a1;
         idx = 0;
     } else {
         // Resume past the synthetic entries.
@@ -523,11 +533,22 @@ void VhsfsFuse::on_readdir(fuse_req_t req, fuse_ino_t ino, size_t bufsize,
                 req, buf + used, bufsize - used, (const char *)ent->name,
                 &est, (off_t)(3 + idx));
             free(ent);
-            if (added == 0)
+            if (added > bufsize - used) {
+                if (used == 0) {
+                    fuse_reply_err(req, EINVAL);
+                    std::free(buf);
+                    return;
+                }
                 break;
+            }
             used += added;
             ++idx;
         }
+    }
+    if (r < 0 && used == 0) {
+        fuse_reply_err(req, to_errno(r));
+        std::free(buf);
+        return;
     }
     fuse_reply_buf(req, buf, used);
     std::free(buf);

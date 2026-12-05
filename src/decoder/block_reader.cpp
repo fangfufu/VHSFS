@@ -3,6 +3,7 @@
 // coalescing, drift-anchor recovery and opportunistic prefetch.
 #include "block_reader.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <future>
@@ -231,10 +232,21 @@ void VirtualBlockReader::prefetch_forward(int vi) {
     if (opt_.prefetch_frames <= 0)
         return;
     // The trailing bootstrap backup (when present) is the last video
-    // frame; it must never be prefetched as a data frame.
+    // frame; it must never be prefetched as a data frame. Containers
+    // without exact nb_frames (e.g. MKV/WebM) estimate frame_count()
+    // from duration, which can overshoot past the trailing backup and
+    // stream EOF when audio is present.
+    const int nominal_last =
+        hdr_.bootstrap_frames + (int)hdr_.total_data_frames - 1;
     int last_data = std::min(total_frames_, source_.frame_count()) - 1;
     if (hdr_.flags & 0x01)
         last_data -= 1;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        last_data = std::min(last_data, nominal_last + max_pos_delta_);
+        if (known_eof_ >= 0)
+            last_data = std::min(last_data, known_eof_ - 1);
+    }
     for (int j = vi + 1; j <= vi + opt_.prefetch_frames && j <= last_data;
          ++j) {
         std::shared_ptr<std::promise<DemodFrame>> pr;
@@ -260,9 +272,17 @@ void VirtualBlockReader::prefetch_forward(int vi) {
             // path).
             std::fprintf(stderr,
                          "vhsfs: prefetch frame %d failed: %s\n", j, e.what());
-            std::lock_guard<std::mutex> lock(mutex_);
-            inflight_.erase(j);
-            pr->set_exception(std::current_exception());
+            const bool is_eof =
+                dynamic_cast<const FrameError *>(&e) == nullptr;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                inflight_.erase(j);
+                if (is_eof && (known_eof_ < 0 || j < known_eof_))
+                    known_eof_ = j;
+                pr->set_exception(std::current_exception());
+            }
+            if (is_eof)
+                break;
         }
     }
 }
@@ -282,8 +302,8 @@ int VirtualBlockReader::scan_for_data_frame(size_t d, size_t expected,
             DemodFrame f;
             try {
                 f = get_demod(s);
-            } catch (FrameError &) {
-                continue; // corrupt candidate: cannot be the target
+            } catch (std::exception &) {
+                continue; // corrupt or past-EOF candidate
             }
             if (f.hdr.data_offset == expected)
                 return s;
@@ -321,6 +341,8 @@ DemodFrame VirtualBlockReader::payload_for_data_frame(size_t d) {
         if (got && f.hdr.data_offset == expected) {
             if (delta != 0) {
                 std::lock_guard<std::mutex> lock(mutex_);
+                if (delta > max_pos_delta_)
+                    max_pos_delta_ = delta;
                 for (long k = -kAnchorSpan; k <= kAnchorSpan; ++k)
                     anchor_delta_[(size_t)(d + k)] = delta;
             }
@@ -330,6 +352,11 @@ DemodFrame VirtualBlockReader::payload_for_data_frame(size_t d) {
         if (found < 0)
             throw FrameError("frame drift unrecoverable", vi, false);
         delta = found - nominal;
+        if (delta > 0) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (delta > max_pos_delta_)
+                max_pos_delta_ = delta;
+        }
         vi = found;
     }
     throw FrameError("frame drift unrecoverable", vi, false);
