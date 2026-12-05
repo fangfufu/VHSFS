@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Commit Message Standard
 
 All Git commit messages in this repository must follow both the **Conventional
