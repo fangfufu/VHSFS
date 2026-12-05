@@ -112,6 +112,85 @@ MemFile *open_mem_file() {
     return self;
 }
 
+// File-descriptor sqfs_file_t ----------------------------------------------
+
+struct FdFile {
+    sqfs_file_t file;
+    int fd = -1;
+};
+
+int fd_read_at(sqfs_file_t *f, sqfs_u64 offset, void *dst, size_t size) {
+    const FdFile *self = reinterpret_cast<const FdFile *>(f);
+    auto *out = static_cast<std::uint8_t *>(dst);
+    size_t done = 0;
+    while (done < size) {
+        const ssize_t n = ::pread(
+            self->fd, out + done, size - done,
+            static_cast<off_t>(offset + static_cast<sqfs_u64>(done)));
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            return SQFS_ERROR_IO;
+        }
+        if (n == 0)
+            return SQFS_ERROR_OUT_OF_BOUNDS;
+        done += static_cast<size_t>(n);
+    }
+    return 0;
+}
+
+int fd_write_at(sqfs_file_t *f, sqfs_u64 offset, const void *src,
+                size_t size) {
+    const FdFile *self = reinterpret_cast<const FdFile *>(f);
+    const auto *in = static_cast<const std::uint8_t *>(src);
+    size_t done = 0;
+    while (done < size) {
+        const ssize_t n = ::pwrite(
+            self->fd, in + done, size - done,
+            static_cast<off_t>(offset + static_cast<sqfs_u64>(done)));
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            return SQFS_ERROR_IO;
+        }
+        done += static_cast<size_t>(n);
+    }
+    return 0;
+}
+
+sqfs_u64 fd_get_size(const sqfs_file_t *f) {
+    const FdFile *self = reinterpret_cast<const FdFile *>(f);
+    struct stat st{};
+    if (::fstat(self->fd, &st) != 0)
+        return 0;
+    return static_cast<sqfs_u64>(st.st_size);
+}
+
+int fd_truncate(sqfs_file_t *f, sqfs_u64 size) {
+    const FdFile *self = reinterpret_cast<const FdFile *>(f);
+    if (::ftruncate(self->fd, static_cast<off_t>(size)) != 0)
+        return SQFS_ERROR_IO;
+    return 0;
+}
+
+void fd_destroy(sqfs_object_t *obj) {
+    delete reinterpret_cast<FdFile *>(obj);
+}
+
+FdFile *open_fd_file(int fd) {
+    auto *self = new (std::nothrow) FdFile{};
+    if (self == nullptr)
+        throw std::runtime_error("out of memory (FdFile)");
+    self->fd = fd;
+    self->file.base.destroy = fd_destroy;
+    self->file.base.copy = nullptr;
+    self->file.read_at = fd_read_at;
+    self->file.write_at = fd_write_at;
+    self->file.get_size = fd_get_size;
+    self->file.truncate = fd_truncate;
+    return self;
+}
+
 // Input tree ---------------------------------------------------------------
 
 struct TreeNode {
@@ -317,8 +396,8 @@ bool is_squashfs(const std::uint8_t *data, size_t len) {
     return std::memcmp(data, "hsqs", 4) == 0;
 }
 
-std::vector<std::uint8_t> build_squashfs(const std::string &root_dir,
-                                         const SquashFSOptions &opts) {
+void build_squashfs_into(const std::string &root_dir,
+                         const SquashFSOptions &opts, sqfs_file_t *file) {
     const int comp_id = squashfs_compressor_id(opts.compressor);
     if (comp_id == 0)
         throw std::runtime_error("unknown SquashFS compressor: " +
@@ -352,8 +431,6 @@ std::vector<std::uint8_t> build_squashfs(const std::string &root_dir,
     const size_t unique_count = number_inodes(&root, bynum);
 
     // 2. Writer init (mirrors sqfs_writer_init).
-    MemFile *mf = open_mem_file();
-    sqfs_file_t *file = &mf->file;
 
     struct Clean {
         sqfs_compressor_t *cmp = nullptr, *uncmp = nullptr;
@@ -583,9 +660,7 @@ std::vector<std::uint8_t> build_squashfs(const std::string &root_dir,
                                                zeros.size()));
     }
 
-    std::vector<std::uint8_t> out = std::move(mf->buf);
-
-    // 6. Tear down (order does not matter; file last).
+    // 6. Tear down (order does not matter; caller owns `file`).
     free(root.file_inode);
     std::function<void(TreeNode *)> destroy_tree = [&](TreeNode *n) {
         free(n->file_inode);
@@ -615,9 +690,36 @@ std::vector<std::uint8_t> build_squashfs(const std::string &root_dir,
         sqfs_destroy(clean.uncmp);
     if (clean.cmp != nullptr)
         sqfs_destroy(clean.cmp);
-    sqfs_destroy(mf);
+}
 
+std::vector<std::uint8_t> build_squashfs(const std::string &root_dir,
+                                         const SquashFSOptions &opts) {
+    MemFile *mf = open_mem_file();
+    try {
+        build_squashfs_into(root_dir, opts, &mf->file);
+    } catch (...) {
+        sqfs_destroy(mf);
+        throw;
+    }
+    std::vector<std::uint8_t> out = std::move(mf->buf);
+    sqfs_destroy(mf);
     return out;
+}
+
+std::uint64_t build_squashfs_fd(const std::string &root_dir,
+                                const SquashFSOptions &opts, int fd) {
+    if (::ftruncate(fd, 0) != 0)
+        throw_sys("ftruncate", "temp squashfs");
+    FdFile *ff = open_fd_file(fd);
+    try {
+        build_squashfs_into(root_dir, opts, &ff->file);
+    } catch (...) {
+        sqfs_destroy(ff);
+        throw;
+    }
+    const std::uint64_t size = ff->file.get_size(&ff->file);
+    sqfs_destroy(ff);
+    return size;
 }
 
 } // namespace vhsfs
