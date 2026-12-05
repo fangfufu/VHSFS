@@ -171,7 +171,7 @@ reencode() {  # $1 = label, $2 = filter ("" if none), rest = ffmpeg options
 # ----------------------------------------------------------------------
 echo "== fixture + clean master =="
 make_fixture
-if ! "$ENCODE" "$FIX" "$WORK/clean.mp4" --verify > "$WORK/encode.log" 2>&1; then
+if ! "$ENCODE" "$FIX" "$WORK/clean.mp4" -W 1920 -H 1080 --verify > "$WORK/encode.log" 2>&1; then
     echo "ERROR: clean encode failed:"; tail -20 "$WORK/encode.log"; exit 1
 fi
 grep 'encode:' "$WORK/encode.log" | tail -1 | sed 's/^/  /'

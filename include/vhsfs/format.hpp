@@ -18,8 +18,8 @@ struct SuperblockHeader {
     std::uint8_t version = 1;
     std::uint8_t flags = 0; // bit 0: trailing backup frame at EOF
     std::uint8_t cell_size = 16;
-    std::uint16_t encode_width = 1920;
-    std::uint16_t encode_height = 1080;
+    std::uint16_t encode_width = 3840;
+    std::uint16_t encode_height = 2160;
     std::uint8_t colour_profile = 2; // 0..4
     std::uint8_t rs_parity_bytes = 32; // even, 0..128
     std::uint16_t bootstrap_frames = 4;

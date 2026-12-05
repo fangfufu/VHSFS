@@ -74,7 +74,7 @@ static SuperblockHeader make_header(int profile, int parity, int total) {
 
 // Bootstrap: render then decode at native resolution, fields intact.
 static int test_bootstrap_native() {
-    const int W = 1920, H = 1080;
+    const int W = 3840, H = 2160;
     const SuperblockHeader h = make_header(2, 32, 1234);
     std::vector<uint8_t> img(static_cast<size_t>(W) * H * 3);
     render_bootstrap(W, H, h, img.data());
@@ -85,7 +85,7 @@ static int test_bootstrap_native() {
     CHECK(got.rs_parity_bytes == 32);
     CHECK(got.total_data_frames == 1234);
     CHECK(got.squashfs_size == 0x0102030405060708ULL);
-    CHECK(got.encode_width == 1920 && got.encode_height == 1080);
+    CHECK(got.encode_width == 3840 && got.encode_height == 2160);
     return 0;
 }
 

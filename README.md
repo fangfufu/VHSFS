@@ -66,7 +66,7 @@ Convenience presets (applied first; explicit flags still win):
 | `local`  | `rgb332` | 8         | max density for direct file transfer |
 
 ```sh
-# default (== --preset-profile online): 1080p60, rgb111, ecc 32, crf 18
+# default (== --preset-profile online): 4K60, rgb111, ecc 32, crf 18
 build/vhsfs-encode ./mydir archive.mp4 --verify
 
 # high-density local file
