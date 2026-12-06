@@ -25,9 +25,9 @@ struct VideoSinkOptions {
     int height = 2160;
     int fps = 60;
     std::string codec = "libx264";
-    std::string preset = "superfast"; // libx264 only
+    std::string preset = "medium"; // libx264 only
     double crf = 18.0; // libx264 only
-    int gop = 15; // keyframe interval; 1 = all intra
+    int gop = 60; // keyframe interval; 1 = all intra
     int threads = 0; // 0: codec default
     bool faststart = true; // mp4/mov: index at the front
 };

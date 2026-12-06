@@ -46,9 +46,9 @@ struct Options {
     std::string profile = "rgb111";
     int ecc = 32;
     std::string codec = "libx264";
-    std::string preset = "superfast";
+    std::string preset = "medium";
     double crf = 18.0;
-    int gop = 15;
+    int gop = 60;
     std::string sqfs_comp = "zstd";
     size_t sqfs_block = 65536;
     int threads = 4;
@@ -73,11 +73,11 @@ void usage(const char *prog) {
                  "  -c, --codec <name>      FFmpeg video codec\n"
                  "                          (default: libx264)\n"
                  "      --preset <name>     codec speed preset (libx264)\n"
-                 "                          (default: superfast)\n"
+                 "                          (default: medium)\n"
                  "      --crf <val>         encoder CRF (libx264)\n"
                  "                          (default: 18)\n"
                  "      --gop <frames>      keyframe interval\n"
-                 "                          (default: 15; 1 = all intra)\n"
+                 "                          (default: 60; 1 = all intra)\n"
                  "      --preset-profile <p>  convenience preset applied\n"
                  "                          before other options: youtube\n"
                  "                          (rgb111, ecc 32, 4K60, crf 18)\n"
@@ -190,9 +190,9 @@ void apply_preset_profile(Options &o, const std::string &name) {
         o.profile = "rgb111";
         o.ecc = 32;
         o.codec = "libx264";
-        o.preset = "superfast";
+        o.preset = "medium";
         o.crf = 18.0;
-        o.gop = 15;
+        o.gop = 60;
     } else if (name == "local") {
         o.width = 3840;
         o.height = 2160;
@@ -203,7 +203,7 @@ void apply_preset_profile(Options &o, const std::string &name) {
         o.codec = "libx264";
         o.preset = "medium";
         o.crf = 18.0;
-        o.gop = 15;
+        o.gop = 60;
     } else {
         die("unknown --preset-profile: " + name + " (want youtube|local)");
     }
