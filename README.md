@@ -99,6 +99,18 @@ frame a platform dropped) fail with a clean `EIO` rather than returning garbage.
 
 - [Example VHSFS video on YouTube](https://www.youtube.com/watch?v=WO1qGfI-k1A)
 
+### 1 MiB Incompressible Benchmark
+
+Encoding a 1 MiB (`1,048,576` bytes) incompressible file from `/dev/urandom`
+with the default settings (`3840x2160` @ 60 fps, `libx264` `medium`, CRF 18, GOP
+60, 8×8 cells, `rgb111`, RS parity `32`) produces:
+
+- **SquashFS image**: `1,052,672` bytes (+0.39% container overhead)
+- **Video stream**: 30 frames (5 bootstrap, 25 data at 42,465 B/frame; 0.50 s)
+- **Output MP4**: `6,844,250` bytes (~6.53 MiB) — **6.53×** expansion over the
+  raw input (**6.50×** over the SquashFS image)
+- **Verification**: `verify: OK`, 0 RS-corrected bytes
+
 ## How it works (brief)
 
 - **Bootstrap** (frames 0..3 + one trailing backup): a 32×18 black/white grid
