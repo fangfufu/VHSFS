@@ -79,7 +79,7 @@ void usage(const char *prog) {
                  "      --gop <frames>      keyframe interval\n"
                  "                          (default: 60; 1 = all intra)\n"
                  "      --preset-profile <p>  convenience preset applied\n"
-                 "                          before other options: youtube\n"
+                 "                          before other options: online\n"
                  "                          (rgb111, ecc 32, 4K60, crf 18)\n"
                  "                          or local (rgb332, ecc 8, 4K60,\n"
                  "                          crf 18, preset medium)\n"
@@ -175,14 +175,14 @@ double parse_double(const char *s, const char *opt) {
 // Named convenience profiles. Applied BEFORE the regular options are
 // parsed, so any explicit flag on the command line still wins.
 //
-//  youtube — tuned to survive hostile third-party re-encoding
+//  online — tuned to survive hostile third-party re-encoding
 //           (platform transcoders): 1-bit RGB cells are the most
 //           robust to matrix/range shifts and 4:2:0 chroma loss,
 //           generous ECC, frequent keyframes.
 //  local   — direct file transfer, no hostile re-encode: maximise
 //           density with 8-bit RGB332 cells and lower ECC.
 void apply_preset_profile(Options &o, const std::string &name) {
-    if (name == "youtube") {
+    if (name == "online") {
         o.width = 3840;
         o.height = 2160;
         o.fps = 60;
@@ -205,7 +205,7 @@ void apply_preset_profile(Options &o, const std::string &name) {
         o.crf = 18.0;
         o.gop = 60;
     } else {
-        die("unknown --preset-profile: " + name + " (want youtube|local)");
+        die("unknown --preset-profile: " + name + " (want online|local)");
     }
 }
 

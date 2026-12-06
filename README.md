@@ -60,13 +60,13 @@ build/vhsfs-encode <input-dir-or-sqfs> <output-video.mp4> [options]
 
 Convenience presets (applied first; explicit flags still win):
 
-| preset    | profile  | RS parity | notes                                |
-| --------- | -------- | --------- | ------------------------------------ |
-| `youtube` | `rgb111` | 32        | survives hostile platform re-encodes |
-| `local`   | `rgb332` | 8         | max density for direct file transfer |
+| preset   | profile  | RS parity | notes                                |
+| -------- | -------- | --------- | ------------------------------------ |
+| `online` | `rgb111` | 32        | survives hostile platform re-encodes |
+| `local`  | `rgb332` | 8         | max density for direct file transfer |
 
 ```sh
-# default (== --preset-profile youtube): 4K60, rgb111, ecc 32, crf 18
+# default (== --preset-profile online): 4K60, rgb111, ecc 32, crf 18
 build/vhsfs-encode ./mydir archive.mp4 --verify
 
 # high-density local file
