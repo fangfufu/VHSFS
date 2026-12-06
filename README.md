@@ -111,6 +111,21 @@ with the default settings (`3840x2160` @ 60 fps, `libx264` `medium`, CRF 18, GOP
   raw input (**6.50×** over the SquashFS image)
 - **Verification**: `verify: OK`, 0 RS-corrected bytes
 
+### Maximum Capacity (256 GB / 12 Hours)
+
+For a video host capped at **256 GB** or **12 hours** (whichever comes first)
+using default settings:
+
+- **Incompressible data (hits 256 GB first)**: at ~6.53× expansion (109.5 Mbps /
+  ~13.69 MB/s), the 256 GB limit is reached in ~5.2 hours, capping raw input at
+  **~39.2 GB** (~36.5 GiB), or **~39.2 GiB** (~42.1 GB) if the host uses binary
+  256 GiB.
+- **12-hour duration ceiling**: 12 hours at 60 fps is `2,592,000` frames
+  (`2,591,995` data frames after 5 bootstrap frames). At 42,465 B/frame, the
+  stream holds at most **110.07 GB** (**102.51 GiB**) of SquashFS image,
+  reachable only if the MP4 bitrate is lowered (e.g. higher CRF) or a denser
+  profile is used.
+
 ## How it works (brief)
 
 - **Bootstrap** (frames 0..3 + one trailing backup): a 32×18 black/white grid
