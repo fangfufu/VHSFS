@@ -17,7 +17,7 @@ struct SuperblockHeader {
     std::array<std::uint8_t, 5> magic{'V', 'H', 'S', 'F', 'S'};
     std::uint8_t version = 1;
     std::uint8_t flags = 0; // bit 0: trailing backup frame at EOF
-    std::uint8_t cell_size = 16;
+    std::uint8_t cell_size = 8;
     std::uint16_t encode_width = 3840;
     std::uint16_t encode_height = 2160;
     std::uint8_t colour_profile = 2; // 0..4

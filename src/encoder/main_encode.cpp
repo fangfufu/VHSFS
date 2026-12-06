@@ -42,7 +42,7 @@ struct Options {
     int width = 3840;
     int height = 2160;
     int fps = 60;
-    int block = 16;
+    int block = 8;
     std::string profile = "rgb111";
     int ecc = 32;
     std::string codec = "libx264";
@@ -186,7 +186,7 @@ void apply_preset_profile(Options &o, const std::string &name) {
         o.width = 3840;
         o.height = 2160;
         o.fps = 60;
-        o.block = 16;
+        o.block = 8;
         o.profile = "rgb111";
         o.ecc = 32;
         o.codec = "libx264";
@@ -197,7 +197,7 @@ void apply_preset_profile(Options &o, const std::string &name) {
         o.width = 3840;
         o.height = 2160;
         o.fps = 60;
-        o.block = 16;
+        o.block = 8;
         o.profile = "rgb332";
         o.ecc = 8;
         o.codec = "libx264";
