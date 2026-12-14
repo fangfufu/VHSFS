@@ -95,6 +95,10 @@ fusermount3 -u <mountpoint>
 The mount is read-only. Reads that hit data the video no longer contains (e.g. a
 frame a platform dropped) fail with a clean `EIO` rather than returning garbage.
 
+## Example
+
+- [Example VHSFS video on YouTube](https://www.youtube.com/watch?v=WO1qGfI-k1A)
+
 ### 1 MiB Incompressible Benchmark
 
 Encoding a 1 MiB (`1,048,576` bytes) incompressible file from `/dev/urandom`
